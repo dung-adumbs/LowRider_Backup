@@ -64,3 +64,44 @@
   function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;mount();});}
   new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});window.addEventListener('popstate',schedule);window.addEventListener('resize',schedule);mount();
 })();
+
+/* Read-only AM32 telemetry card for standard Mainsail. */
+(() => {
+  if (window.CncEscTelemetryMounted) return;
+  window.CncEscTelemetryMounted = true;
+  const css=document.createElement('style');css.textContent=`
+    #cnc-esc-telemetry{background:#222;color:#eee;border-radius:6px;margin-bottom:16px;padding:12px;font:14px Arial,sans-serif}
+    #cnc-esc-telemetry h3{margin:0 0 10px;font-size:17px}
+    #cnc-esc-telemetry .cnc-esc-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+    #cnc-esc-telemetry .cnc-esc-controls input[type=number]{width:100px;background:#111;color:#fff;border:1px solid #666;border-radius:4px;padding:6px}
+    #cnc-esc-telemetry button{background:#333;color:#fff;border:1px solid #777;border-radius:4px;padding:6px 10px;cursor:pointer}
+    #cnc-esc-telemetry button:disabled{opacity:.45;cursor:not-allowed}#cnc-esc-telemetry .cnc-esc-off{border-color:#e06b6b}
+    #cnc-esc-telemetry .cnc-esc-clear{display:flex;align-items:center;gap:5px}
+    #cnc-esc-telemetry .cnc-esc-command{min-height:1.2em;margin:-3px 0 9px;color:#bbb}
+    #cnc-esc-telemetry .cnc-esc-state{margin-bottom:10px;color:#bbb}
+    #cnc-esc-telemetry .cnc-esc-values{display:grid;grid-template-columns:repeat(2,minmax(120px,1fr));gap:7px 14px}
+    #cnc-esc-telemetry .cnc-esc-value{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #444;padding-bottom:4px}
+    #cnc-esc-telemetry strong{font-weight:600}#cnc-esc-telemetry [data-state=receiving]{color:#71d28b}#cnc-esc-telemetry [data-state=error]{color:#ff7878}
+  `;document.head.append(css);
+  let card=null,busy=false;
+  const finite=v=>typeof v==='number'&&Number.isFinite(v);
+  const show=(v,suffix,digits=0)=>finite(v)?v.toFixed(digits)+' '+suffix:'—';
+  function mount(){
+    if(card?.isConnected)return;
+    const machine=document.querySelector('.machine-settings-panel'),column=machine?.closest('.col');if(!column)return;
+    card=document.createElement('section');card.id='cnc-esc-telemetry';card.setAttribute('aria-label','AM32 PWM and telemetry');
+    card.innerHTML='<h3>AM32 PWM &amp; Telemetry</h3><div class="cnc-esc-controls"><strong>SKR P2.0</strong><label>Pulse <input class="cnc-esc-pulse" type="number" min="800" max="2200" step="1" value="1000"> µs</label><label class="cnc-esc-clear"><input type="checkbox"> Router clear</label><button class="cnc-esc-set" type="button" disabled>Set P2.0</button><button class="cnc-esc-off" type="button">P2.0 off</button></div><div class="cnc-esc-command" role="status"></div><div class="cnc-esc-state" role="status">Connecting…</div><div class="cnc-esc-values"></div>';
+    const pulse=card.querySelector('.cnc-esc-pulse'),clear=card.querySelector('.cnc-esc-clear input'),set=card.querySelector('.cnc-esc-set'),off=card.querySelector('.cnc-esc-off'),command=card.querySelector('.cnc-esc-command');
+    clear.addEventListener('change',()=>{set.disabled=!clear.checked;});
+    const send=async script=>{command.textContent='Sending…';set.disabled=off.disabled=true;try{const response=await fetch('/printer/gcode/script',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({script})});if(!response.ok)throw Error((await response.text())||'Command rejected');command.textContent=script.startsWith('PEN_LIFT_PULSE_OFF')?'PWM output disabled.':'Requested '+Number(pulse.value).toFixed(0)+' µs.';}catch(error){command.textContent=error.message;}finally{off.disabled=false;set.disabled=!clear.checked;}};
+    set.addEventListener('click',()=>{const value=Number(pulse.value);if(!Number.isFinite(value)||value<800||value>2200){command.textContent='Enter 800–2200 µs.';return;}send('PEN_LIFT_PULSE_US PULSE_US='+value.toFixed(0)+' CONFIRM=ROUTER_CLEAR');});
+    off.addEventListener('click',()=>send('PEN_LIFT_PULSE_OFF'));
+    const miscellaneousHeading=Array.from(document.querySelectorAll('*')).find(node=>node.children.length===0&&(node.textContent||'').trim()==='Miscellaneous');
+    const miscellaneous=miscellaneousHeading?.closest('.v-card');
+    if(miscellaneous) miscellaneous.after(card); else column.prepend(card);
+    paint({state:'stale',message:'Connecting to telemetry…',stale:true});
+  }
+  function paint(s){mount();if(!card)return;const state=card.querySelector('.cnc-esc-state');state.textContent=s.message||'Telemetry unavailable';state.dataset.state=s.state||'stale';const amp=finite(s.current_raw)?show(s.current_raw,'A raw',2):'—';const pwm=finite(s.pwm_value)?(s.pwm_value<=0?'Off':show(s.pwm_value*20000,'µs',0)):'—';const rows=[['PWM pulse width',pwm],['Voltage',show(s.voltage,'V',2)],['Temperature',show(s.temperature,'°C',0)],['Shaft RPM',show(s.actual_rpm,'RPM',0)],['Electrical RPM',show(s.electrical_rpm,'eRPM',0)],['AM32 current',amp],['Consumed',show(s.consumed_mah,'mAh',0)],['Frame age',show(s.telemetry_age,'s',2)],['Frames',finite(s.frames)?String(s.frames):'—']];const values=card.querySelector('.cnc-esc-values');values.replaceChildren();for(const [label,value] of rows){const row=document.createElement('div');row.className='cnc-esc-value';const strong=document.createElement('strong'),span=document.createElement('span');strong.textContent=label;span.textContent=value;row.append(strong,span);values.append(row);}}
+  async function poll(){if(busy)return;busy=true;try{const [telemetryResponse,pwmResponse]=await Promise.all([fetch('/machine/cnc_esc_telemetry/status',{cache:'no-store'}),fetch('/printer/objects/query?servo%20pen_lift',{cache:'no-store'})]);if(!telemetryResponse.ok)throw Error('Telemetry service unavailable');if(!pwmResponse.ok)throw Error('PWM status unavailable');const status=(await pwmResponse.json()).result?.status||{};const sample=(await telemetryResponse.json()).result||{};sample.pwm_value=status['servo pen_lift']?.value;paint(sample);}catch(error){paint({state:'error',message:error.message,stale:true});}finally{busy=false;}}
+  new MutationObserver(mount).observe(document.documentElement,{childList:true,subtree:true});mount();poll();setInterval(poll,1000);
+})();
