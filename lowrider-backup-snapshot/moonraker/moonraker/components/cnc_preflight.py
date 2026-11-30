@@ -148,7 +148,7 @@ class CNCPreflight:
             mode=request.get_str('mode');filename=request.get_str('filename');path=self._path(filename)
             try:xy=float(request.get_str('xy_feed'));z=float(request.get_str('z_feed'))
             except (TypeError,ValueError):raise self.server.error('Enter travel rates in mm/min.',400)
-            if not math.isfinite(xy) or not math.isfinite(z) or not 1<=xy<=30000 or not 1<=z<=3000:raise self.server.error('Invalid travel rates.',400)
+            if not math.isfinite(xy) or not math.isfinite(z) or not 1<=xy<=120000 or not 1<=z<=120000:raise self.server.error('Invalid travel rates.',400)
             if mode not in ['preview','create']:raise self.server.error('Choose preview or create.',400)
             prior=getattr(self,'optimization',{})
             if mode=='create' and (prior.get('state')!='preview' or prior.get('id')!=request.get_str('preview_id') or prior.get('source')!=filename or prior.get('xy_feed')!=xy or prior.get('z_feed')!=z):raise self.server.error('Preview these exact settings first.',409)

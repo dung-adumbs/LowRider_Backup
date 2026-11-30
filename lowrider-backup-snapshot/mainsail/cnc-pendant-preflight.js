@@ -28,22 +28,22 @@
  function canResume(){return latest?.webhooks?.state==='ready'&&latest?.toolhead?.homed_axes==='xyz'&&!busy&&!isReturning()&&!resumeDialogOpen&&!pauseCheckPending&&!!latest?.pause_resume?.is_paused&&state.active_filename===state.filename&&state.state==='analyzed'&&!!state.verification?.approved;}
  function render(){
   const card=$('#pendant-stage-card');if(!card)return;
-  const paused=!!latest?.pause_resume?.is_paused,running=!paused&&latest?.print_stats?.state==='printing';
+  const paused=!!latest?.pause_resume?.is_paused,running=!paused&&latest?.print_stats?.state==='printing',spindle=window.CncSpindleStatus?.(),spindleGate=paused&&!!spindle?.gcode_waiting;
   card.hidden=!!window.CncRunUI?.completionPending()||running||(!state.filename&&!paused);card.dataset.result=state.state==='scanning'?'pending':state.verification?.approved?'pass':'blocked';
   const filename=$('#pendant-stage-filename');text(filename,displayIdentity(state.filename||latest?.print_stats?.filename||''));filename.title=state.filename||'';readIdentity(state.filename);
   const missing=[...'XYZ'].filter(a=>!latest?.toolhead?.homed_axes?.includes(a.toLowerCase()));
-  const message=pauseCheckError?'Verification unavailable':pauseCheckPending?'Re-verifying paused job…':isReturning()?'Returning to saved position…':state.state==='scanning'?`Scanning ${Math.round((state.progress||0)*100)}%`:missing.length?'Not homed: '+missing.join(', '):state.verification?.approved?(paused?'Travel verified':'Ready to start'):(state.verification?.keepout_violations?.length?'Keep-out conflict: '+state.verification.keepout_violations.map(v=>v.name).join(', '):state.verification?.reason||'Verification required');
+  const message=spindleGate?'Spindle '+Math.round(Number(spindle.actual_rpm)||0)+' → '+Math.round(Number(spindle.target_rpm)||0)+' RPM · automatic':pauseCheckError?'Verification unavailable':pauseCheckPending?'Re-verifying paused job…':isReturning()?'Returning to saved position…':state.state==='scanning'?`Scanning ${Math.round((state.progress||0)*100)}%`:missing.length?'Not homed: '+missing.join(', '):state.verification?.approved?(paused?'Travel verified':'Ready to start'):(state.verification?.keepout_violations?.length?'Keep-out conflict: '+state.verification.keepout_violations.map(v=>v.name).join(', '):state.verification?.reason||'Verification required');
   text($('#pendant-stage-result'),message);
   const keepout=$('[data-pendant-dialog=keepouts]');if(keepout){const conflict=!!state.verification?.keepout_violations?.length;keepout.classList.toggle('cnc-keepout-conflict',conflict);keepout.title=conflict?state.verification.keepout_violations.map(v=>v.message).join('\n'):'Enabled keep-out areas protect pendant moves and participate in job verification.';}
 
   const progress=$('#pendant-scan-progress');progress.hidden=state.state!=='scanning';progress.value=state.progress||0;
   const action=$('#pendant-quadrant-resume'),needsStage=paused&&!state.filename;
-  action.disabled=latest?.webhooks?.state!=='ready'||!!missing.length||busy||running||isReturning()||(!needsStage&&(paused?!canResume():state.state!=='analyzed'||!state.verification?.approved));
-  text(action,pauseCheckError?'Retry verification':pauseCheckPending?'Re-verifying…':isReturning()?'Returning…':state.state==='scanning'?'Verifying…':paused?(needsStage?'Verify paused file…':'Resume job…'):isRerun()?'Re-run job…':'Start job…');
+  action.disabled=spindleGate||latest?.webhooks?.state!=='ready'||!!missing.length||busy||running||isReturning()||(!needsStage&&(paused?!canResume():state.state!=='analyzed'||!state.verification?.approved));
+  text(action,spindleGate?'Waiting for spindle…':pauseCheckError?'Retry verification':pauseCheckPending?'Re-verifying…':isReturning()?'Returning…':state.state==='scanning'?'Verifying…':paused?(needsStage?'Verify paused file…':'Resume job…'):isRerun()?'Re-run job…':'Start job…');
   if(pauseCheckError)action.disabled=busy||latest?.webhooks?.state!=='ready';
   if(state.state==='analyzed'&&state.verification?.approved===false&&!pauseCheckError&&!pauseCheckPending&&!running&&!needsStage&&!busy&&!isReturning()){action.disabled=false;text(action,"What’s wrong?");}
   const homing=$('#pendant-homing-needed');if(!card.hidden&&homing)homing.hidden=true;
-  const old=$('#lowrider-pause-resume');if(paused&&old)old.disabled=!canResume();
+  const old=$('#lowrider-pause-resume');if(paused&&old)old.disabled=spindleGate||!canResume();
   ui().queueFit();
  }
  function mount(){
@@ -156,9 +156,10 @@
   m.insert(el('p','Only versioned Fusion travel markers are eligible. Cutting, plunge and unproven moves keep their feeds. The original stays unchanged. Displayed rates follow Machine velocity units; run-speed override still applies.'));
   const starting={xy_feed:options.rates?.xy_feed??window.CncSettings?.get('travelXY')??3000,z_feed:options.rates?.z_feed??window.CncSettings?.get('travelZ')??180};
   m.insert(el('p',options.rates?'Using this project’s previous travel rates.':'Starting travel values; review for this machine and fixtures.'));
-  const inputs={};for(const [key,label,value,max] of [['xy_feed','XY travel ('+velocity.unit+')',starting.xy_feed,30000],['z_feed','Z upward retract ('+velocity.unit+')',starting.z_feed,3000]]){
+  const inputs={};for(const [key,label,value,max] of [['xy_feed','XY travel ('+velocity.unit+')',starting.xy_feed,120000],['z_feed','Z upward retract ('+velocity.unit+')',starting.z_feed,120000]]){
    const row=el('label',label,'dialog-field'),input=el('input');input.type='number';input.inputMode='decimal';input.min=velocity.fromMinute(1);input.max=velocity.fromMinute(max);input.step='any';input.value=velocity.fromMinute(value);input.setAttribute('aria-label',label);row.append(input);m.insert(row);inputs[key]=input;
   }
+  const machineMaximum=m.add('Use machine maximums',async()=>{const live=await ui().api('/printer/objects/query?toolhead&configfile');const tool=live?.status?.toolhead||live?.toolhead||{},config=live?.status?.configfile?.config?.printer||live?.configfile?.config?.printer||{};const xy=Number(tool.max_velocity??config.max_velocity)*60,z=Number(config.max_z_velocity??tool.max_velocity??config.max_velocity)*60;if(!Number.isFinite(xy)||!Number.isFinite(z)||xy<=0||z<=0)throw Error('Machine velocity limits are unavailable.');inputs.xy_feed.value=velocity.fromMinute(xy);inputs.z_feed.value=velocity.fromMinute(z);for(const input of Object.values(inputs))input.dispatchEvent(new Event('input'));m.feedback.textContent='Loaded configured machine ceilings: XY '+Number(velocity.fromMinute(xy).toFixed(3))+' · Z '+Number(velocity.fromMinute(z).toFixed(3))+' '+velocity.unit+'. Preview still checks the active override and controller limits.';});
   const remember=el('input');remember.type='checkbox';const rememberLabel=el('label',' Remember these as my shared travel defaults.');rememberLabel.prepend(remember);m.insert(rememberLabel);
   m.insert(summary);let toolReview=null,reviewHash='',leavingToRun=false;let prepared=!prepareSource,recorded='',identity='',autoCreating=false,ready=false,created='',watch=null,working=false;
   const values=()=>{const v={};for(const [key,input] of Object.entries(inputs)){const n=Number(input.value);if(!input.value.trim()||!Number.isFinite(n)||n<Number(input.min)||n>Number(input.max))throw Error('Enter valid travel rates.');v[key]=String(velocity.toMinute(n));}return v;};

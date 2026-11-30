@@ -144,17 +144,18 @@
   }
   function renderJobView(s){
     const card=$('#pendant-running-job');if(!card)return;
-    const state=jobViewState(s),returning=!!window.CncPreflight?.isReturning(),app=$('#app');if(returning&&s?.pause_resume?.is_paused)state.mode='running';app.dataset.jobMode=state.mode;
+    const state=jobViewState(s),returning=!!window.CncPreflight?.isReturning(),spindle=window.CncSpindleStatus?.(),spindleGate=state.mode==='paused'&&!!spindle?.gcode_waiting,app=$('#app');if(returning&&s?.pause_resume?.is_paused)state.mode='running';app.dataset.jobMode=state.mode;
     const text=(id,value)=>{const node=$(id);if(node&&node.textContent!==value)node.textContent=value;};
-    text('#pendant-job-title',returning?'RETURNING TO SAVED POSITION…':state.mode==='paused'?'JOB PAUSED — jogging available':'JOB RUNNING');
+    text('#pendant-job-title',returning?'RETURNING TO SAVED POSITION…':spindleGate?'WAITING FOR SPINDLE RPM':state.mode==='paused'?'JOB PAUSED — jogging available':'JOB RUNNING');
     text('#pendant-job-file',s?.print_stats?.filename||'No file selected');
+    const spindleLine=$('#pendant-job-spindle');if(spindleLine){const actual=Math.round(Number(spindle?.actual_rpm)||0),target=Math.round(Number(spindle?.target_rpm)||0),pwm=Math.round(Number(spindle?.pwm_us)||1000),mode=spindle?.state==='adjusting'?'acquiring':spindle?.state==='running'?'locked':spindle?.state==='stopped'?'stopped':spindle?.state||'unavailable';text('#pendant-job-spindle',mode==='stopped'?'Spindle stopped · '+pwm+' µs':'Spindle '+actual+(target>0?' → '+target:'')+' RPM · '+pwm+' µs · '+mode);spindleLine.dataset.state=mode;}
     const pct=Math.min(99,Math.floor(state.progress*100));text('#pendant-job-percent',pct+'%');$('#pendant-job-progress').value=state.progress;
     const duration=n=>{const minutes=Math.floor(n/60);return `${Math.floor(minutes/60)}h ${minutes%60}m`;};
     text('#pendant-job-elapsed','Elapsed: '+duration(Number(s?.print_stats?.total_duration)||state.seconds));
     text('#pendant-job-remaining',state.progress>.02&&state.seconds>0?'Est. remaining: '+duration(state.seconds*(1-state.progress)/state.progress):'Remaining time: estimating…');
     const original=$('#lowrider-pause-resume'),pause=$('#pendant-running-pause');pause.disabled=returning||state.mode!=='running'||!!original?.disabled;
     const abort=$('[data-lowrider-job-action="abort"]');$('#pendant-abort-job').disabled=!['running','paused'].includes(state.mode)||!abort||abort.disabled;
-    text('#pendant-paused-note','JOB PAUSED — inspect or change the tool; set tool Z if changed. Dry run: spindle OFF.');
+    text('#pendant-paused-note',spindleGate?'Automatic spindle gate — '+Math.round(Number(spindle.actual_rpm)||0)+' → '+Math.round(Number(spindle.target_rpm)||0)+' RPM. G-code resumes automatically after telemetry remains within ±100 RPM for 0.5 s.':'JOB PAUSED — inspect or change the tool; set tool Z if changed. Dry run: spindle OFF.');
   }
   function arrangePendant(){
     if($('#pendant-jog-zone'))return;
@@ -200,6 +201,7 @@
     const job=el('section');job.id='pendant-running-job';job.setAttribute('aria-label','Current CNC job');
     job.append(el('h2','JOB RUNNING'));job.firstChild.id='pendant-job-title';
     const filename=el('div');filename.id='pendant-job-file';job.append(filename);
+    const jobSpindle=el('button','Spindle unavailable');jobSpindle.id='pendant-job-spindle';jobSpindle.type='button';jobSpindle.setAttribute('aria-label','Live spindle status and controls');jobSpindle.addEventListener('click',()=>document.getElementById('pendant-spindle')?.click());job.append(jobSpindle);
     const percent=el('strong','0%');percent.id='pendant-job-percent';const summary=el('div');summary.id='pendant-job-motion-summary';summary.style.cssText='display:flex;justify-content:center;align-items:center;gap:20px;flex-wrap:wrap';summary.append(percent);job.append(summary);
     const progress=el('progress');progress.id='pendant-job-progress';progress.max=1;progress.value=0;progress.setAttribute('aria-label','Job progress');job.append(progress);
     for(const id of ['elapsed','remaining']){const line=el('div');line.id='pendant-job-'+id;job.append(line);}

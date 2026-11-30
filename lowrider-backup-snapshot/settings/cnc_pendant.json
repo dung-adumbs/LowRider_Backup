@@ -373,15 +373,15 @@
   },
   "homeXYMode": "spoilboard",
   "interruption_record": {
-    "completed_at": "2026-11-26T04:01:16.949Z",
-    "filename": "cnc_optimized/Mom_Relief_v14_recovered__S001-T6__Setup2_6__20261121-114500-332678__5aed46a6--a-travel-6228afad05.gcode",
+    "completed_at": "2026-11-30T14:30:30.217Z",
+    "filename": "cnc_optimized/Untitled__S001-T6__Setup1__20261130-135654-477977__5f5fa8d2--84cd051c2115fc89439-travel-1f663778a4.gcode",
     "schema": 1,
     "state": "complete"
   },
   "jogScale": "coarse",
   "jogSpeed": 94,
-  "lastWorkOriginX": 8.2,
-  "lastWorkOriginY": 9.5,
+  "lastWorkOriginX": 20,
+  "lastWorkOriginY": 20,
   "routerDialMap": [
     {
       "label": "Lowest",
@@ -428,8 +428,8 @@
   "spoilboardX": 8.2,
   "spoilboardY": 9.5,
   "temperatureWarning": 75,
-  "travelXY": 3000,
-  "travelZ": 180,
+  "travelXY": "39000",
+  "travelZ": "6000",
   "units": "mm",
   "velocityTime": "s"
 }

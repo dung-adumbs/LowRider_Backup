@@ -140,8 +140,10 @@ def scan_file(path,progress=None):
             if not line:continue
             line=re.sub(r'^N\d+\s*','',line,flags=re.I)
             first=line.split(None,1)[0].upper()
-            if first in ['START_JOB','END_JOB','LED_ON','LED_OFF','CNC_TEST_PREFLIGHT','PEN_UP','PEN_DOWN']:
-                valid=(line.upper()==first) if first!='CNC_TEST_PREFLIGHT' else bool(re.fullmatch(r'CNC_TEST_PREFLIGHT\s+KIND=(?:CIRCLE|SQUARE)',line,re.I))
+            if first in ['START_JOB','END_JOB','LED_ON','LED_OFF','CNC_TEST_PREFLIGHT','PEN_UP','PEN_DOWN','CNC_SPINDLE_FEED_MODE']:
+                if first=='CNC_TEST_PREFLIGHT':valid=bool(re.fullmatch(r'CNC_TEST_PREFLIGHT\s+KIND=(?:CIRCLE|SQUARE)',line,re.I))
+                elif first=='CNC_SPINDLE_FEED_MODE':valid=bool(re.fullmatch(r'CNC_SPINDLE_FEED_MODE\s+CUT=[01]',line,re.I))
+                else:valid=line.upper()==first
                 if not valid:model.issue(model.lines,'Unsupported parameters on reviewed macro '+first)
                 if first not in model.runtime_macros:model.runtime_macros.append(first)
                 continue
@@ -174,9 +176,10 @@ def scan_file(path,progress=None):
                 params[letter]=float(value)
             if any(not math.isfinite(x) for x in params.values()):model.issue(model.lines,'Non-finite parameter');continue
             if prefix=='M':
-                if number in [220,400]:
-                    allowed={'S'} if number==220 else set()
+                if number in [3,5,220,400]:
+                    allowed={'S'} if number in [3,220] else set()
                     if set(params)-allowed:model.issue(model.lines,'Unsupported M parameter')
+                    if number==3 and ('S' not in params or params['S']<3000 or params['S']>20700):model.issue(model.lines,'M3 shaft RPM must be 3000..20700')
                     if number==220 and ('S' not in params or params['S']<=0):model.issue(model.lines,'Invalid M220 speed')
                 else:model.issue(model.lines,'Unsupported M'+str(number))
                 continue

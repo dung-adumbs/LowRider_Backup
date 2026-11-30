@@ -29,13 +29,13 @@ def inspect_header(text):
             'already_optimized':any(line.startswith('; CNC_OPTIMIZED:') for line in lines)}
 
 def _validate_rates(xy_feed,z_feed):
-    for value,maximum in [(xy_feed,30000),(z_feed,3000)]:
+    for value,maximum in [(xy_feed,120000),(z_feed,120000)]:
         if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or not 1<=value<=maximum:
-            raise ValueError('XY travel must be 1–30000 and Z retract 1–3000 mm/min.')
+            raise ValueError('Travel rates must be 1–120000 mm/min and within the live machine limits.')
 
 def _transform(lines,info,xy_feed,z_feed,write):
     clearance=info['clearance_mm'];pos={a:None for a in 'XYZ'};absolute=False;metric=False;pending=None
-    changed=0;eligible=0;preserved=0;before=0.;after=0.;travel_distance=0.;unknown_time=False;previous='';headers=0
+    changed=0;eligible=0;preserved=0;before=0.;after=0.;travel_distance=0.;unknown_time=False;previous='';headers=0;feed_mode=None;feed_mode_changes=0
     for number,line in enumerate(lines,1):
         raw=line.rstrip('\r\n')
         if raw==HEADER:headers+=1
@@ -46,6 +46,9 @@ def _transform(lines,info,xy_feed,z_feed,write):
             if pending is not None:raise ValueError(f'Line {number}: marker without its immediately following move.')
             pending=stripped.removeprefix('; CNC_MOVE:').strip()
             if pending not in KINDS:raise ValueError(f'Line {number}: unsupported movement marker.')
+            cutting=pending in {'CUT','PLUNGE','LINK'}
+            if cutting!=feed_mode:
+                write(f'CNC_SPINDLE_FEED_MODE CUT={1 if cutting else 0}\n');feed_mode=cutting;feed_mode_changes+=1
             write(raw+newline);continue
         code=raw.split(';',1)[0].strip()
         if not code:
@@ -99,7 +102,10 @@ def _transform(lines,info,xy_feed,z_feed,write):
         elif upper=='G21':metric=True
         elif upper=='PAUSE_BASE':
             if prior.strip()!='; CNC_PAUSE: SAME_TOOL_RETURN':pos={a:None for a in 'XYZ'}
-        elif upper in ['M400','START_JOB','END_JOB','LED_ON','LED_OFF']:pass
+        elif upper in ['M5','M400','START_JOB','END_JOB','LED_ON','LED_OFF']:pass
+        elif re.fullmatch(r'M3\s+S'+NUMBER,code,re.I):
+            rpm=float(re.search(r'(?i)S\s*('+NUMBER+')',code).group(1))
+            if rpm<3000 or rpm>20700:raise ValueError('M3 shaft RPM must be 3000..20700.')
         elif re.fullmatch(r'M220\s+S'+NUMBER,code,re.I):
             if float(code.upper().split('S')[1])<=0:raise ValueError('Invalid feed override.')
         elif re.fullmatch(r'G4\s+P'+NUMBER,code,re.I):pass
@@ -112,7 +118,7 @@ def _transform(lines,info,xy_feed,z_feed,write):
     return {'changed_moves':changed,'eligible_moves':eligible,'unchanged_moves':preserved,
             'travel_distance_mm':round(travel_distance,3),'nominal_before_seconds':round(before,2),
             'nominal_after_seconds':round(after,2),'estimate_excludes_unknown_initial_moves':unknown_time,
-            'clearance_mm':clearance,'xy_feed':xy_feed,'z_feed':z_feed}
+            'clearance_mm':clearance,'xy_feed':xy_feed,'z_feed':z_feed,'feed_mode_changes':feed_mode_changes}
 
 def optimize_file(source_path,xy_feed,z_feed,target_path=None,expected_sha256=None):
     """Optimize incrementally. Peak memory is independent of program length."""
@@ -156,13 +162,16 @@ def optimize_bytes(data,xy_feed,z_feed):
     if info['already_optimized']:raise ValueError('Select the original marked file, not an optimized copy.')
     if text.splitlines().count(HEADER)!=1:raise ValueError('Duplicate optimizer headers.')
     clearance=info['clearance_mm'];pos={a:None for a in 'XYZ'};absolute=False;metric=False;pending=None
-    changed=0;eligible=0;preserved=0;before=0.;after=0.;travel_distance=0.;unknown_time=False;output=[]
+    changed=0;eligible=0;preserved=0;before=0.;after=0.;travel_distance=0.;unknown_time=False;output=[];feed_mode=None;feed_mode_changes=0
     for number,raw in enumerate(text.splitlines(),1):
         stripped=raw.strip()
         if stripped.startswith('; CNC_MOVE:'):
             if pending is not None:raise ValueError(f'Line {number}: marker without its immediately following move.')
             pending=stripped.removeprefix('; CNC_MOVE:').strip()
             if pending not in KINDS:raise ValueError(f'Line {number}: unsupported movement marker.')
+            cutting=pending in {'CUT','PLUNGE','LINK'}
+            if cutting!=feed_mode:
+                output.append(f'CNC_SPINDLE_FEED_MODE CUT={1 if cutting else 0}');feed_mode=cutting;feed_mode_changes+=1
             output.append(raw);continue
         code=raw.split(';',1)[0].strip()
         if not code:
@@ -222,7 +231,10 @@ def optimize_bytes(data,xy_feed,z_feed):
         elif upper=='PAUSE_BASE':
             # Only the explicitly marked one-tool stop preserves planned coordinates.
             if not output or output[-1].strip()!='; CNC_PAUSE: SAME_TOOL_RETURN':pos={a:None for a in 'XYZ'}
-        elif upper in ['M400','START_JOB','END_JOB','LED_ON','LED_OFF']:pass
+        elif upper in ['M5','M400','START_JOB','END_JOB','LED_ON','LED_OFF']:pass
+        elif re.fullmatch(r'M3\s+S'+NUMBER,code,re.I):
+            rpm=float(re.search(r'(?i)S\s*('+NUMBER+')',code).group(1))
+            if rpm<3000 or rpm>20700:raise ValueError('M3 shaft RPM must be 3000..20700.')
         elif re.fullmatch(r'M220\s+S'+NUMBER,code,re.I):
             if float(code.upper().split('S')[1])<=0:raise ValueError('Invalid feed override.')
         elif re.fullmatch(r'G4\s+P'+NUMBER,code,re.I):pass
@@ -239,5 +251,5 @@ def optimize_bytes(data,xy_feed,z_feed):
     report={'source_sha256':source_hash,'output_sha256':hashlib.sha256(result).hexdigest(),'changed_moves':changed,
             'eligible_moves':eligible,'unchanged_moves':preserved,'travel_distance_mm':round(travel_distance,3),
             'nominal_before_seconds':round(before,2),'nominal_after_seconds':round(after,2),
-            'estimate_excludes_unknown_initial_moves':unknown_time,'clearance_mm':clearance,'xy_feed':xy_feed,'z_feed':z_feed}
+            'estimate_excludes_unknown_initial_moves':unknown_time,'clearance_mm':clearance,'xy_feed':xy_feed,'z_feed':z_feed,'feed_mode_changes':feed_mode_changes}
     return result,report
