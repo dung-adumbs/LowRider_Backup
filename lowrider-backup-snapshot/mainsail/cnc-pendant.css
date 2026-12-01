@@ -342,6 +342,8 @@ html[data-workspace=true] dialog.cnc-files-screen[data-docked]{height:clamp(360p
 
 html[data-workspace=true] dialog.cnc-files-screen[data-docked]{display:flex;flex-direction:column;overflow:hidden;height:100%;max-height:100%;min-height:0}.cnc-other-files [data-review-panel=details]>button{display:block;width:100%;margin:8px 0;min-height:40px}.cnc-job-identity{font-weight:bold;overflow-wrap:anywhere}
 
+.cnc-spindle-job-controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:4px 0 6px}.cnc-spindle-job-controls button{min-width:0;min-height:42px;padding:4px 2px;white-space:pre-line;font-size:10px;line-height:1.15}.cnc-spindle-job-controls [data-spindle-job=rpm]{grid-column:span 2}.cnc-spindle-job-controls .cnc-pause-spindle{grid-column:span 3;background:#805900;border-color:#e3b84d;color:#fff}.cnc-spindle-job-controls .cnc-pause-spindle:disabled{background:#333!important}.cnc-chip-button[hidden]{display:none!important}
+
 /* Match XY button width within the wider Z columns; retain the existing central Z label. */
 #app #lowrider-horizontal-z[data-pendant-quadrant] button{width:calc(66.666667% + 6px);justify-self:center}
 

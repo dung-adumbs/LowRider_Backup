@@ -373,15 +373,71 @@
   },
   "homeXYMode": "spoilboard",
   "interruption_record": {
-    "completed_at": "2026-11-30T14:30:30.217Z",
-    "filename": "cnc_optimized/Untitled__S001-T6__Setup1__20261130-135654-477977__5f5fa8d2--84cd051c2115fc89439-travel-1f663778a4.gcode",
+    "buffer_seconds": 1.7268233500781207,
+    "estimated_executed_seconds": 1222.1714410984398,
+    "feed_override": 0.8200000000000001,
+    "file_position": 1121084,
+    "filename": "cnc_optimized/Untitled__S001-T6__Setup1__20261201-055613-277310__4b4e2d48--bf4cdf4176d48c76739-travel-ca42f12a24.gcode",
+    "identity": "Untitled \u00b7 Setup1 \u00b7 asym test",
+    "machine_position": [
+      36.686,
+      117.588,
+      11.7,
+      0
+    ],
+    "operation": "3D Offset Roughing2",
+    "recovery_boundary": "plunge",
+    "recovery_offset": 1117210,
+    "rewind_seconds": 5,
+    "saved_at": "2026-12-01T06:22:55.111Z",
     "schema": 1,
-    "state": "complete"
+    "sha256": "07c0fab6da823ed29c7790549bee11d47e3971f2f115ea767f5581ecbbd22c45",
+    "size": 1875912,
+    "stage": 1,
+    "state": "active",
+    "tool": {
+      "description": "3.175 1UC L14",
+      "geometry": {
+        "CSP": false,
+        "DC": 3.175,
+        "HAND": true,
+        "LB": 20,
+        "LCF": 14,
+        "NOF": 1,
+        "NT": 1,
+        "OAL": 39,
+        "RE": 0,
+        "SFDM": 3.175,
+        "TA": 0,
+        "TP": 0,
+        "assemblyGaugeLength": 20,
+        "shoulder-diameter": 3.175,
+        "shoulder-length": 20,
+        "thread-profile-angle": 60,
+        "tip-diameter": 3.175,
+        "tip-length": 0,
+        "tip-offset": 0
+      },
+      "number": 6,
+      "type": "flat end mill"
+    },
+    "work_origin_machine": [
+      0,
+      110,
+      21.7,
+      0
+    ],
+    "work_position": [
+      36.686,
+      7.587999999999994,
+      -10,
+      0
+    ]
   },
   "jogScale": "coarse",
   "jogSpeed": 94,
-  "lastWorkOriginX": 20,
-  "lastWorkOriginY": 20,
+  "lastWorkOriginX": 0,
+  "lastWorkOriginY": 110,
   "routerDialMap": [
     {
       "label": "Lowest",

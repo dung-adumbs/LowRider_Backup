@@ -66,7 +66,7 @@ class CNCPreflight:
         if any(word in filename.lower() for word in ['quarantine','old-machine-origin']):raise self.server.error('Archived files cannot be staged',400)
         return path
     async def _snapshot(self,config=False):
-        objects={name:None for name in ['webhooks','toolhead','gcode_move','print_stats','pause_resume','virtual_sdcard','idle_timeout','gcode_macro PAUSE_BASE','gcode_macro _CNC_PREFLIGHT_STATE','gcode_macro _CLIENT_VARIABLE']}
+        objects={name:None for name in ['webhooks','toolhead','gcode_move','print_stats','pause_resume','virtual_sdcard','idle_timeout','gcode_macro PAUSE_BASE','gcode_macro M3','gcode_macro _CNC_PREFLIGHT_STATE','gcode_macro _CLIENT_VARIABLE']}
         if config:objects['configfile']=['config']
         return await self.api.query_objects(objects)
     def _idle_reason(self,s,paused=False):
@@ -311,6 +311,11 @@ class CNCPreflight:
             blocks=await self.server.lookup_component('database').get_item('lowrider','keepout',[])
             if hashlib.sha256(json.dumps(blocks,sort_keys=True).encode()).hexdigest()!=result.get('keepout_sha256'):raise self.server.error('Keep-out settings changed during verification. Verify again.',409)
             gm=fresh['gcode_move'];offset=[a-b for a,b in zip(gm['position'][:3],gm['gcode_position'][:3])]
+            if resume:
+                rpm=float(fresh.get('gcode_macro M3',{}).get('last_rpm',0.0))
+                if rpm < 3000:raise self.server.error('Resume blocked: no saved spindle RPM. Job remains paused.',409)
+                try:await self.server.lookup_component('cnc_spindle').prepare_job_resume(rpm)
+                except Exception as error:raise self.server.error('Spindle restart failed: '+str(error),409)
             commands=[]
             for i,axis in enumerate('xyz'):
                 commands.append(f'SET_GCODE_VARIABLE MACRO=_CNC_PREFLIGHT_STATE VARIABLE=offset_{axis} VALUE={offset[i]:.9f}')
