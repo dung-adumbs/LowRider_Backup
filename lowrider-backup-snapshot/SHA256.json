@@ -18,7 +18,7 @@
   "printer_data/config/cnc_macros.cfg": "6762fb15c811f60a291c1898179e5c26be30b730b32749141e4cc3bfe846ca7a",
   "printer_data/config/cnc_preflight_guard.cfg": "53aea4bfe76b7c457691d4aeea766a5d574b937b43cb9b344b35c6c9ffd1d685",
   "printer_data/config/cnc_preflight_profile.json": "72bb3281035dbed10fc9549f797bb83201ae88b50099e9329844871993c46f12",
-  "printer_data/config/cnc_spindle_gcode.cfg": "f67175a9e4af5585ca987340f1dc0490e6baa1f8395c977dfb5079a915c4455b",
+  "printer_data/config/cnc_spindle_gcode.cfg": "640fbe2d098380c762e07e1997c2bc81200dc42c22c8f6ebfc8b05388c6eb51c",
   "printer_data/config/cnc_test_programs.cfg": "8a405fe3e94624f0cdf0f823aec9469223fdc6a60b356c31bbf74aede07f320d",
   "printer_data/config/crowsnest.conf": "2894552704801b3bcb4f54c41930297190e8f9bd57460b2766f1e938ccb6beff",
   "printer_data/config/health-warning.cfg": "7dd6116f2e8e4159fd29409133e04d73ae16315198a6169e840902cf4fc5ac2c",
